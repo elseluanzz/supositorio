@@ -8,7 +8,7 @@ Professor: Caio César
 Curso: Ciência da Computação
 
 PROJETO FINAL: Otimização de Rotas Urbanas em Russas-CE
-               (Problema do Caixeiro Viajante — TSP)
+               (Problema do Caixeiro Viajante — PCV)
 
 Integrantes do Grupo:
     - Raul Técio Bezerra Dantas       (Matrícula: 578393)
@@ -24,7 +24,7 @@ um veículo parte de um ponto central (depósito/origem), deve visitar exatament
 uma vez um conjunto de n pontos de atendimento espalhados pela malha urbana e
 retornar ao ponto inicial minimizando a distância total percorrida.
 
-Esse problema corresponde ao Problema do Caixeiro Viajante Simétrico (TSP —
+Esse problema corresponde ao Problema do Caixeiro Viajante Simétrico (PCV —
 Traveling Salesperson Problem), um clássico problema de otimização combinatória
 pertencente à classe NP-Difícil (NP-Hard).
 
@@ -65,7 +65,7 @@ Restrições:
 
 3. JUSTIFICATIVA DOS MÉTODOS DE RESOLUÇÃO
 -----------------------------------------
-Como o TSP é NP-Difícil:
+Como o PCV é NP-Difícil:
     - Força Bruta avalia todas as (n - 1)! / 2 rotas possíveis, resultando em
       complexidade temporal O(n!), o que é computacionalmente inviável mesmo
       para n = 25 (24! ≈ 6,2 × 10^23 permutações).
@@ -106,7 +106,6 @@ Parâmetros disponíveis:
 """
 
 import argparse
-import csv
 import math
 import random
 import sys
@@ -163,14 +162,6 @@ PONTOS_BASE_RUSSAS: Tuple[Tuple[str, float, float], ...] = (
 # ==============================================================================
 
 def distancia_haversine_km(p1: PontoUrbano, p2: PontoUrbano) -> float:
-    """
-    Calcula a distância geodésica (em quilômetros) entre dois pontos urbanos
-    utilizando a fórmula de Haversine.
-
-    Complexidade:
-        - Tempo: O(1)
-        - Espaço: O(1)
-    """
     if p1.indice == p2.indice:
         return 0.0
 
@@ -192,14 +183,6 @@ def distancia_haversine_km(p1: PontoUrbano, p2: PontoUrbano) -> float:
 
 
 def construir_matriz_distancias(pontos: Sequence[PontoUrbano]) -> List[List[float]]:
-    """
-    Constrói a matriz simétrica de distâncias D (n x n) para um conjunto de
-    pontos urbanos em Russas-CE.
-
-    Complexidade:
-        - Tempo: O(n^2), pois calcula n*(n-1)/2 pares distintos devido à simetria.
-        - Espaço: O(n^2) para armazenar a matriz D[n][n].
-    """
     n = len(pontos)
     matriz = [[0.0] * n for _ in range(n)]
 
@@ -213,21 +196,8 @@ def construir_matriz_distancias(pontos: Sequence[PontoUrbano]) -> List[List[floa
 
 
 def gerar_instancia_russas(n: int, seed: int = 2026) -> Tuple[List[PontoUrbano], List[List[float]]]:
-    """
-    Gera uma instância urbana de tamanho n em Russas-CE e sua matriz de
-    distâncias.
-
-    Para n <= 10, utiliza os pontos de referência reais/nomeados em Russas-CE.
-    Para n > 10, mantém os 10 pontos base e gera (n - 10) pontos adicionais de
-    forma determinística (controlada por `seed`) dentro dos limites geográficos
-    da malha urbana de Russas-CE.
-
-    Complexidade:
-        - Tempo: O(n^2), dominado pela construção da matriz de distâncias.
-        - Espaço: O(n^2) para a matriz de distâncias e O(n) para os pontos.
-    """
     if n < 2:
-        raise ValueError("Uma instância do TSP precisa de pelo menos n >= 2 pontos.")
+        raise ValueError("Uma instância do PCV precisa de pelo menos n >= 2 pontos.")
 
     pontos: List[PontoUrbano] = []
     qtd_base = min(n, len(PONTOS_BASE_RUSSAS))
@@ -262,19 +232,7 @@ def gerar_instancia_russas(n: int, seed: int = 2026) -> Tuple[List[PontoUrbano],
 
 
 
-# ==============================================================================
-# FUNÇÕES AUXILIARES DE AVALIAÇÃO E VALIDAÇÃO DE ROTAS
-# ==============================================================================
-
 def calcular_distancia_total(rota: Sequence[int], matriz: Sequence[Sequence[float]]) -> float:
-    """
-    Calcula o valor da função objetivo Z para um ciclo hamiltoniano representado
-    como `rota = [v_0, v_1, ..., v_{n-1}]` (com retorno implícito v_{n-1} -> v_0).
-
-    Complexidade:
-        - Tempo: O(n)
-        - Espaço: O(1)
-    """
     n = len(rota)
     if n < 2:
         return 0.0
@@ -287,15 +245,6 @@ def calcular_distancia_total(rota: Sequence[int], matriz: Sequence[Sequence[floa
 
 
 def validar_rota(rota: Sequence[int], n: int, origem: int = 0) -> bool:
-    """
-    Verifica se a rota satisfaz todas as restrições do modelo formal:
-    inicia no depósito (`origem`), visita todos os n vértices exatamente uma
-    vez (grau de entrada e saída = 1 e ausência de subciclos).
-
-    Complexidade:
-        - Tempo: O(n)
-        - Espaço: O(n)
-    """
     if len(rota) != n:
         return False
     if rota[0] != origem:
@@ -303,31 +252,8 @@ def validar_rota(rota: Sequence[int], n: int, origem: int = 0) -> bool:
     return set(rota) == set(range(n))
 
 
-# ==============================================================================
-# 1. ALGORITMO GULOSO: VIZINHO MAIS PRÓXIMO (NEAREST NEIGHBOR)
-# ==============================================================================
-
-def vizinho_mais_proximo(
-    matriz: Sequence[Sequence[float]],
-    origem: int = 0,
-) -> Tuple[List[int], float]:
-    """
-    Resolve o TSP utilizando a heurística gulosa do Vizinho Mais Próximo.
-
-    Estratégia:
-        Parte do vértice `origem` e, em cada um dos (n - 1) passos seguintes,
-        seleciona de forma determinística o vértice não visitado de menor
-        distância a partir do vértice atual, fechando o ciclo ao retornar à origem.
-
-    Análise de Complexidade:
-        - Tempo: O(n^2)
-            Em cada passo k ∈ {1, ..., n - 1}, percorre os vértices para localizar
-            o candidato não visitado mais próximo em O(n), totalizando
-            Σ_{k=1}^{n-1} O(n) = O(n^2).
-        - Espaço Auxiliar: O(n)
-            Vetor booleano `visitado` de tamanho n e lista `rota` de tamanho n
-            (desconsiderando a matriz de distâncias O(n^2) recebida como entrada).
-    """
+#Algoritmo Guloso
+def vizinho_mais_proximo(matriz: Sequence[Sequence[float]], origem: int = 0):
     n = len(matriz)
     visitado = [False] * n
     rota = [origem]
@@ -351,39 +277,7 @@ def vizinho_mais_proximo(
     custo_total = calcular_distancia_total(rota, matriz)
     return rota, custo_total
 
-
-# ==============================================================================
-# 2. META-HEURÍSTICA GRASP + BUSCA LOCAL 2-OPT
-# ==============================================================================
-
-def construcao_gulosa_aleatorizada(
-    matriz: Sequence[Sequence[float]],
-    alpha: float,
-    rng: random.Random,
-    origem: int = 0,
-) -> List[int]:
-    """
-    Fase 1 do GRASP: Construção Gulosa Aleatorizada e Adaptativa via Lista
-    Restrita de Candidatos (RCL — Restricted Candidate List).
-
-    Para o vértice atual `u`, dados os vértices ainda não visitados C:
-        c_min = min_{v ∈ C} d(u, v)
-        c_max = max_{v ∈ C} d(u, v)
-        limiar = c_min + alpha * (c_max - c_min)
-        RCL = { v ∈ C : d(u, v) <= limiar }
-
-    Um candidato é sorteado uniformemente da RCL:
-        - alpha = 0.0 -> comportamento puramente guloso (sempre escolhe c_min);
-        - alpha = 1.0 -> construção puramente aleatória;
-        - alpha ∈ (0, 1) -> equilíbrio entre qualidade gulosa e diversificação.
-
-    Análise de Complexidade:
-        - Tempo: O(n^2)
-            Em cada uma das (n - 1) inserções, calcula c_min/c_max, filtra a RCL
-            e remove o escolhido da lista de não visitados em O(n).
-        - Espaço Auxiliar: O(n)
-            Para armazenar `nao_visitados`, `rcl` e `rota`.
-    """
+def construcao_gulosa_aleatorizada(matriz: Sequence[Sequence[float]], alpha: float, rng: random.Random, origem: int = 0,):
     n = len(matriz)
     rota = [origem]
     nao_visitados = [v for v in range(n) if v != origem]
@@ -401,7 +295,7 @@ def construcao_gulosa_aleatorizada(
             if dist > c_max:
                 c_max = dist
 
-        limiar = c_min + alpha * (c_max - c_min) + EPSILON
+        limiar = c_min + alpha * (c_max - c_min)
         rcl = [v for v in nao_visitados if linha_atual[v] <= limiar]
 
         escolhido = rng.choice(rcl)
@@ -412,12 +306,9 @@ def construcao_gulosa_aleatorizada(
     return rota
 
 
-def busca_local_2opt(
-    rota_inicial: Sequence[int],
-    matriz: Sequence[Sequence[float]],
-) -> Tuple[List[int], float]:
+def busca_local_2opt(rota_inicial: Sequence[int], matriz: Sequence[Sequence[float]]):
     """
-    Fase 2 do GRASP: Busca Local 2-opt (First-Improvement) para TSP simétrico.
+    Fase 2 do GRASP: Busca Local 2-opt (First-Improvement) para PCV simétrico.
 
     Operação 2-opt:
         Remove duas arestas não adjacentes (r_i, r_{i+1}) e (r_j, r_{(j+1) mod n}),
@@ -462,7 +353,7 @@ def busca_local_2opt(
                 d = rota[prox_j]
 
                 delta = (linha_a[c] + linha_b[d]) - (d_ab + matriz[c][d])
-                if delta < -EPSILON:
+                if delta < -0.001:
                     # Inversão in-place do trecho [i + 1, j]
                     rota[i + 1 : j + 1] = reversed(rota[i + 1 : j + 1])
                     b = rota[i + 1]
@@ -474,7 +365,7 @@ def busca_local_2opt(
     return rota, custo_final
 
 
-def grasp_tsp(
+def grasp_PCV(
     matriz: Sequence[Sequence[float]],
     num_iteracoes: int = 50,
     alpha: float = 0.25,
@@ -529,8 +420,6 @@ def grasp_tsp(
 
 @dataclass
 class ResultadoExperimento:
-    """Agrupa as métricas coletadas para uma instância de tamanho n."""
-
     n: int
     dist_guloso_km: float
     tempo_guloso_ms: float
@@ -557,7 +446,7 @@ def executar_experimento_instancia(
     t1 = time.perf_counter()
 
     t2 = time.perf_counter()
-    rota_grasp, dist_grasp = grasp_tsp(
+    rota_grasp, dist_grasp = grasp_PCV(
         matriz,
         num_iteracoes=num_iteracoes,
         alpha=alpha,
@@ -596,6 +485,7 @@ def formatar_sequencia_rota(rota: Sequence[int], pontos: Sequence[PontoUrbano]) 
     return "\n".join(linhas)
 
 
+
 def imprimir_relatorio(
     resultados: Sequence[ResultadoExperimento],
     num_iteracoes: int,
@@ -603,25 +493,10 @@ def imprimir_relatorio(
     seed: int,
     mostrar_rota: bool,
 ) -> None:
-    """Exibe os resultados experimentais formatados no terminal."""
-    largura = 88
-    print("=" * largura)
-    print("  UFC CAMPUS DE RUSSAS — PROJETO E ANÁLISE DE ALGORITMOS (PAA 2026.2)")
-    print("  Otimização de Rotas Urbanas em Russas-CE (Problema do Caixeiro Viajante)")
-    print("  Prof. Caio César | Equipe: Raul (578393), Luiz Gustavo (585591), Luanderson (580246)")
-    print("=" * largura)
-    print(
-        f"Configuração GRASP+2-opt: iterações K={num_iteracoes} | "
-        f"alpha={alpha:.2f} | seed={seed} | métrica=Haversine (km)"
-    )
-    print("-" * largura)
-    cabecalho = (
-        f"{'n':>5} | {'Guloso (km)':>12} | {'T. Guloso (ms)':>14} | "
-        f"{'GRASP+2opt (km)':>15} | {'T. GRASP (ms)':>13} | {'Redução (%)':>11}"
-    )
-    print(cabecalho)
-    print("-" * largura)
+    # Cabeçalho enxuto
+    print(f"{'n':>5} | {'Guloso (km)':>12} | {'T. Guloso (ms)':>14} | {'GRASP+2opt (km)':>15} | {'T. GRASP (ms)':>13} | {'Redução (%)':>11}")
 
+    # Linhas de resultados
     for res in resultados:
         print(
             f"{res.n:>5d} | "
@@ -631,48 +506,17 @@ def imprimir_relatorio(
             f"{res.tempo_grasp_ms:>13.3f} | "
             f"{res.reducao_percentual:>10.2f}%"
         )
-
-    print("-" * largura)
-
+    # Resumo final
     if resultados:
         media_reducao = sum(r.reducao_percentual for r in resultados) / len(resultados)
-        print(f"Redução percentual média obtida pelo GRASP + 2-opt sobre o Guloso: {media_reducao:.2f}%")
-
-    print("\nResumo de Complexidade Assintótica:")
-    print("  • Matriz de distâncias           : Tempo O(n^2)         | Espaço O(n^2)")
-    print("  • Guloso (Vizinho Mais Próximo)  : Tempo O(n^2)         | Espaço O(n) auxiliar")
-    print("  • GRASP + Busca Local 2-opt      : Tempo O(K * P * n^2) | Espaço O(n) auxiliar")
-    print("  • Referência Exata (Força Bruta) : Tempo O(n!)          | Held-Karp: O(n^2 * 2^n)")
-
-    if mostrar_rota:
-        for res in resultados:
-            if res.n <= 25:
-                print("\n" + "=" * largura)
-                print(f"Detalhamento das rotas para n = {res.n}:")
-                print(f"  1) Rota Gulosa ({res.dist_guloso_km:.4f} km):")
-                print(formatar_sequencia_rota(res.rota_guloso, res.pontos))
-                print(f"\n  2) Rota GRASP + 2-opt ({res.dist_grasp_km:.4f} km):")
-                print(formatar_sequencia_rota(res.rota_grasp, res.pontos))
-            else:
-                print(
-                    f"\n[Aviso] Exibição detalhada da rota omitida para n={res.n} "
-                    "(exibida apenas para n <= 25)."
-                )
-    elif resultados:
-        menor = resultados[0]
-        if menor.n <= 15:
-            print("\nMelhor rota obtida pelo GRASP + 2-opt na instância base (n = "
-                  f"{menor.n}, {menor.dist_grasp_km:.4f} km):")
-            print(formatar_sequencia_rota(menor.rota_grasp, menor.pontos))
-
-    print("=" * largura)
+        print(f"Redução percentual média: {media_reducao:.2f}%")
 
 
 def parse_argumentos(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     """Configura e interpreta os argumentos de linha de comando."""
     parser = argparse.ArgumentParser(
         description=(
-            "PAA 2026.2 (UFC Russas) — Otimização de Rotas Urbanas (TSP) "
+            "PAA 2026.2 (UFC Russas) — Otimização de Rotas Urbanas (PCV) "
             "comparando Algoritmo Guloso (Vizinho Mais Próximo) e GRASP + 2-opt."
         )
     )
