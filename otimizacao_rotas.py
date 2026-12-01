@@ -1,111 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-================================================================================
-UNIVERSIDADE FEDERAL DO CEARÁ (UFC) — CAMPUS DE RUSSAS
-Disciplina: Projeto e Análise de Algoritmos (PAA) — Semestre 2026.2
-Professor: Caio César
-Curso: Ciência da Computação
-
-PROJETO FINAL: Otimização de Rotas Urbanas em Russas-CE
-               (Problema do Caixeiro Viajante — PCV)
-
-Integrantes do Grupo:
-    - Raul Técio Bezerra Dantas       (Matrícula: 578393)
-    - Luiz Gustavo Diogenes Raulino   (Matrícula: 585591)
-    - Luanderson Xavier da Silva      (Matrícula: 580246)
-================================================================================
-
-1. CONTEXTUALIZAÇÃO DO PROBLEMA
--------------------------------
-Em operações reais de logística urbana no município de Russas-CE (entregas de
-encomendas, coleta seletiva, abastecimento de comércios ou rotas de serviços),
-um veículo parte de um ponto central (depósito/origem), deve visitar exatamente
-uma vez um conjunto de n pontos de atendimento espalhados pela malha urbana e
-retornar ao ponto inicial minimizando a distância total percorrida.
-
-Esse problema corresponde ao Problema do Caixeiro Viajante Simétrico (PCV —
-Traveling Salesperson Problem), um clássico problema de otimização combinatória
-pertencente à classe NP-Difícil (NP-Hard).
-
-2. MODELAGEM FORMAL DO PROBLEMA (OTIMIZAÇÃO COMBINATÓRIA)
-----------------------------------------------------------
-Seja G = (V, E) um grafo completo, não direcionado e ponderado, onde:
-    - V = {0, 1, ..., n - 1} é o conjunto de vértices (pontos urbanos em
-      Russas-CE), sendo o vértice 0 o depósito/ponto de partida;
-    - E = {(i, j) : i, j ∈ V, i != j} é o conjunto de arestas;
-    - d_ij >= 0 é o custo (distância geodésica em km, via fórmula de Haversine)
-      associado ao deslocamento entre os pontos i e j, com d_ij = d_ji.
-
-Variáveis de Decisão:
-    - x_ij ∈ {0, 1}, para todo i, j ∈ V com i != j:
-        x_ij = 1, se a rota percorre diretamente o trecho do ponto i ao ponto j;
-        x_ij = 0, caso contrário.
-    - u_i ∈ {1, 2, ..., n - 1}, para todo i ∈ V \\ {0}:
-        variável auxiliar inteira que indica a posição de visita do vértice i
-        na rota (formulação Miller-Tucker-Zemlin — MTZ, para evitar subciclos).
-
-Função Objetivo:
-    Minimizar a distância total da rota:
-        min Z = Σ_{i=0}^{n-1} Σ_{j=0, j!=i}^{n-1} d_ij * x_ij
-
-Restrições:
-    (1) Grau de saída (cada ponto é deixado exatamente uma vez):
-        Σ_{j=0, j!=i}^{n-1} x_ij = 1,   ∀ i ∈ V
-
-    (2) Grau de entrada (cada ponto é visitado exatamente uma vez):
-        Σ_{i=0, i!=j}^{n-1} x_ij = 1,   ∀ j ∈ V
-
-    (3) Eliminação de subciclos (Miller-Tucker-Zemlin — MTZ):
-        u_i - u_j + n * x_ij <= n - 1,   ∀ i, j ∈ V \\ {0}, i != j
-        1 <= u_i <= n - 1,               ∀ i ∈ V \\ {0}
-
-    (4) Integralidade / domínio binário:
-        x_ij ∈ {0, 1},                   ∀ i, j ∈ V, i != j
-
-3. JUSTIFICATIVA DOS MÉTODOS DE RESOLUÇÃO
------------------------------------------
-Como o PCV é NP-Difícil:
-    - Força Bruta avalia todas as (n - 1)! / 2 rotas possíveis, resultando em
-      complexidade temporal O(n!), o que é computacionalmente inviável mesmo
-      para n = 25 (24! ≈ 6,2 × 10^23 permutações).
-    - Programação Dinâmica (Algoritmo de Held-Karp) reduz o tempo para
-      O(n^2 * 2^n) e exige espaço O(n * 2^n), tornando-se igualmente impraticável
-      para n = 25, 50 e 100 devido à explosão exponencial de tempo e memória.
-
-Portanto, adotam-se duas abordagens polinomiais escaláveis estudadas em PAA:
-    1) Algoritmo Guloso (Vizinho Mais Próximo — Nearest Neighbor):
-       Serve como linha de base determinística rápida, de complexidade O(n^2),
-       tomando decisões localmente ótimas a cada passo.
-    2) Meta-heurística GRASP (Greedy Randomized Adaptive Search Procedure)
-       combinada com Busca Local 2-opt:
-       Supera ótimos locais pobres do método guloso puro por meio de múltiplas
-       construções guloso-aleatorizadas (Lista Restrita de Candidatos — RCL
-       controlada pelo parâmetro α ∈ [0, 1]) seguidas de refinamento local 2-opt
-       com avaliação incremental O(1) por troca de par de arestas.
-
-4. INSTRUÇÕES BÁSICAS DE EXECUÇÃO
----------------------------------
-Requisitos: Python 3.8+ (utiliza exclusivamente bibliotecas padrão do Python).
-
-Execução padrão (roda os experimentos para n = 10, 25, 50, 100):
-    python otimizacao_rotas.py
-
-Execução com parâmetros personalizados:
-    python otimizacao_rotas.py --iteracoes 60 --alpha 0.25 --seed 42
-    python otimizacao_rotas.py --tamanhos 10 25 50 100 --mostrar-rota
-    python otimizacao_rotas.py --arquivo pontos_russas.csv
-
-Parâmetros disponíveis:
-    --tamanhos       Lista de tamanhos n das instâncias (padrão: 10 25 50 100)
-    --iteracoes      Número K de iterações do GRASP (padrão: 50)
-    --alpha          Parâmetro de aleatoriedade da RCL em [0.0, 1.0] (padrão: 0.25)
-    --seed           Semente para reprodutibilidade dos experimentos (padrão: 2026)
-    --mostrar-rota   Exibe a sequência completa de pontos da rota para n <= 25
-    --arquivo        Caminho para arquivo CSV externo (colunas: nome,lat,lon)
-"""
-
-import argparse
 import math
 import random
 import sys
@@ -114,17 +6,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 
-# ==============================================================================
-# CONSTANTES GEOGRÁFICAS DE REFERÊNCIA (RUSSAS - CE)
-# ==============================================================================
-# Coordenadas de referência obtidas para o município de Russas-CE:
-#   - Sede / Centro de Russas-CE: (-4.9393, -37.9786)
-#   - Campus da UFC em Russas (Av. Felipe Santiago, 411): (-4.9462, -37.9746)
-# Os demais pontos base representam localidades e bairros conhecidos da área
-# urbana de Russas-CE para compor a instância inicial (n = 10) e delimitar a
-# caixa geográfica de geração das instâncias maiores (n = 25, 50, 100).
 RAIO_TERRA_KM = 6371.0088
-EPSILON = 1e-9
 
 RUSSAS_LAT_MIN = -4.9620
 RUSSAS_LAT_MAX = -4.9220
@@ -132,17 +14,14 @@ RUSSAS_LON_MIN = -37.9980
 RUSSAS_LON_MAX = -37.9550
 
 
-@dataclass(frozen=True)
+@dataclass
 class PontoUrbano:
-    """Representa um ponto de entrega/visita na malha urbana de Russas-CE."""
-
     indice: int
     nome: str
     latitude: float
     longitude: float
 
 
-# Pontos urbanos base em Russas-CE (n = 10)
 PONTOS_BASE_RUSSAS: Tuple[Tuple[str, float, float], ...] = (
     ("Depósito / UFC Campus Russas (Campo Federal)", -4.9462, -37.9746),
     ("Centro / Praça do Estudante", -4.9393, -37.9786),
@@ -157,11 +36,7 @@ PONTOS_BASE_RUSSAS: Tuple[Tuple[str, float, float], ...] = (
 )
 
 
-# ==============================================================================
-# GERAÇÃO, CARREGAMENTO DE INSTÂNCIAS E MATRIZ DE DISTÂNCIAS
-# ==============================================================================
-
-def distancia_haversine_km(p1: PontoUrbano, p2: PontoUrbano) -> float:
+def distancia_haversine_km(p1: PontoUrbano, p2: PontoUrbano):
     if p1.indice == p2.indice:
         return 0.0
 
@@ -177,12 +52,11 @@ def distancia_haversine_km(p1: PontoUrbano, p2: PontoUrbano) -> float:
         math.sin(dlat / 2.0) ** 2
         + math.cos(lat1) * math.cos(lat2) * (math.sin(dlon / 2.0) ** 2)
     )
-    # Proteção numérica contra arredondamento acima de 1.0
     c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
     return RAIO_TERRA_KM * c
 
 
-def construir_matriz_distancias(pontos: Sequence[PontoUrbano]) -> List[List[float]]:
+def construir_matriz_distancias(pontos: Sequence[PontoUrbano]):
     n = len(pontos)
     matriz = [[0.0] * n for _ in range(n)]
 
@@ -195,7 +69,7 @@ def construir_matriz_distancias(pontos: Sequence[PontoUrbano]) -> List[List[floa
     return matriz
 
 
-def gerar_instancia_russas(n: int, seed: int = 2026) -> Tuple[List[PontoUrbano], List[List[float]]]:
+def gerar_instancia_russas(n: int, seed: int = 2026):
     if n < 2:
         raise ValueError("Uma instância do PCV precisa de pelo menos n >= 2 pontos.")
 
@@ -232,7 +106,7 @@ def gerar_instancia_russas(n: int, seed: int = 2026) -> Tuple[List[PontoUrbano],
 
 
 
-def calcular_distancia_total(rota: Sequence[int], matriz: Sequence[Sequence[float]]) -> float:
+def calcular_distancia_total(rota: Sequence[int], matriz: Sequence[Sequence[float]]):
     n = len(rota)
     if n < 2:
         return 0.0
@@ -244,7 +118,7 @@ def calcular_distancia_total(rota: Sequence[int], matriz: Sequence[Sequence[floa
     return total
 
 
-def validar_rota(rota: Sequence[int], n: int, origem: int = 0) -> bool:
+def validar_rota(rota: Sequence[int], n: int, origem: int = 0):
     if len(rota) != n:
         return False
     if rota[0] != origem:
@@ -307,29 +181,6 @@ def construcao_gulosa_aleatorizada(matriz: Sequence[Sequence[float]], alpha: flo
 
 
 def busca_local_2opt(rota_inicial: Sequence[int], matriz: Sequence[Sequence[float]]):
-    """
-    Fase 2 do GRASP: Busca Local 2-opt (First-Improvement) para PCV simétrico.
-
-    Operação 2-opt:
-        Remove duas arestas não adjacentes (r_i, r_{i+1}) e (r_j, r_{(j+1) mod n}),
-        com 0 <= i < j < n, j - i >= 2 e (i, j) != (0, n - 1), e reconecta o
-        ciclo invertendo o subsegmento rota[i + 1 : j + 1].
-
-        Como a matriz é simétrica (d_uv = d_vu), a variação de custo Δ é
-        calculada em O(1):
-            Δ = [d(r_i, r_j) + d(r_{i+1}, r_{(j+1) mod n})]
-                - [d(r_i, r_{i+1}) + d(r_j, r_{(j+1) mod n})]
-
-        Sempre que Δ < -EPSILON, a inversão é aplicada imediatamente
-        (First-Improvement) até atingir um ótimo local 2-ótimo.
-
-    Análise de Complexidade:
-        - Tempo por passagem: O(n^2), pois testa até n*(n - 3)/2 pares de
-          arestas, com avaliação Δ em O(1) por par.
-        - Tempo total da busca local: O(P * n^2), onde P é o número de
-          varreduras realizadas até a convergência ao ótimo local.
-        - Espaço Auxiliar: O(n) para a cópia da rota e manipulação in-place.
-    """
     rota = list(rota_inicial)
     n = len(rota)
     if n < 4:
@@ -365,35 +216,7 @@ def busca_local_2opt(rota_inicial: Sequence[int], matriz: Sequence[Sequence[floa
     return rota, custo_final
 
 
-def grasp_PCV(
-    matriz: Sequence[Sequence[float]],
-    num_iteracoes: int = 50,
-    alpha: float = 0.25,
-    seed: int = 2026,
-    origem: int = 0,
-) -> Tuple[List[int], float]:
-    """
-    Meta-heurística GRASP (Greedy Randomized Adaptive Search Procedure) com
-    busca local 2-opt para o Problema do Caixeiro Viajante.
-
-    Em cada uma das K iterações:
-        1) Constrói uma solução viável com aleatoriedade controlada (RCL, α);
-        2) Refina a solução até um ótimo local usando Busca Local 2-opt;
-        3) Atualiza a melhor solução global encontrada.
-
-    Análise de Complexidade:
-        - Tempo: O(K * (n^2 + P * n^2)) = O(K * P * n^2), onde:
-            * K = `num_iteracoes`
-            * n = número de pontos da instância
-            * P = número médio de passagens da busca local 2-opt por iteração.
-        - Espaço Auxiliar: O(n) para armazenar a rota corrente e a melhor rota
-          global (além de O(n^2) da matriz de distâncias compartilhada).
-    """
-    if num_iteracoes < 1:
-        raise ValueError("O número de iterações do GRASP deve ser >= 1.")
-    if not (0.0 <= alpha <= 1.0):
-        raise ValueError("O parâmetro alpha deve estar no intervalo [0.0, 1.0].")
-
+def grasp_PCV(matriz: Sequence[Sequence[float]], num_iteracoes: int = 50, alpha: float = 0.25, seed: int = 2026, origem: int = 0):
     rng = random.Random(seed)
     melhor_rota: List[int] = []
     melhor_custo = math.inf
@@ -414,9 +237,6 @@ def grasp_PCV(
     return melhor_rota, melhor_custo
 
 
-# ==============================================================================
-# EXECUÇÃO DOS EXPERIMENTOS E APRESENTAÇÃO DE RESULTADOS
-# ==============================================================================
 
 @dataclass
 class ResultadoExperimento:
@@ -431,14 +251,7 @@ class ResultadoExperimento:
     pontos: List[PontoUrbano]
 
 
-def executar_experimento_instancia(
-    pontos: List[PontoUrbano],
-    matriz: List[List[float]],
-    num_iteracoes: int,
-    alpha: float,
-    seed: int,
-) -> ResultadoExperimento:
-    """Executa Guloso e GRASP+2-opt sobre uma mesma instância e mede os tempos."""
+def executar_experimento_instancia(pontos: List[PontoUrbano], matriz: List[List[float]], num_iteracoes: int = 50, alpha: float = 0.25, seed: int = 2026,):
     n = len(pontos)
 
     t0 = time.perf_counter()
@@ -455,11 +268,6 @@ def executar_experimento_instancia(
     )
     t3 = time.perf_counter()
 
-    if not validar_rota(rota_guloso, n, origem=0):
-        raise RuntimeError(f"Rota inválida gerada pelo Algoritmo Guloso para n={n}.")
-    if not validar_rota(rota_grasp, n, origem=0):
-        raise RuntimeError(f"Rota inválida gerada pelo GRASP para n={n}.")
-
     reducao = ((dist_guloso - dist_grasp) / dist_guloso * 100.0) if dist_guloso > 0 else 0.0
 
     return ResultadoExperimento(
@@ -475,8 +283,7 @@ def executar_experimento_instancia(
     )
 
 
-def formatar_sequencia_rota(rota: Sequence[int], pontos: Sequence[PontoUrbano]) -> str:
-    """Formata a sequência de visita completa (incluindo retorno ao depósito)."""
+def formatar_sequencia_rota(rota: Sequence[int], pontos: Sequence[PontoUrbano]):
     linhas = []
     ciclo = list(rota) + [rota[0]]
     for ordem, idx in enumerate(ciclo):
@@ -486,17 +293,8 @@ def formatar_sequencia_rota(rota: Sequence[int], pontos: Sequence[PontoUrbano]) 
 
 
 
-def imprimir_relatorio(
-    resultados: Sequence[ResultadoExperimento],
-    num_iteracoes: int,
-    alpha: float,
-    seed: int,
-    mostrar_rota: bool,
-) -> None:
-    # Cabeçalho enxuto
+def imprimir_relatorio(resultados: Sequence[ResultadoExperimento]):
     print(f"{'n':>5} | {'Guloso (km)':>12} | {'T. Guloso (ms)':>14} | {'GRASP+2opt (km)':>15} | {'T. GRASP (ms)':>13} | {'Redução (%)':>11}")
-
-    # Linhas de resultados
     for res in resultados:
         print(
             f"{res.n:>5d} | "
@@ -506,89 +304,27 @@ def imprimir_relatorio(
             f"{res.tempo_grasp_ms:>13.3f} | "
             f"{res.reducao_percentual:>10.2f}%"
         )
-    # Resumo final
     if resultados:
         media_reducao = sum(r.reducao_percentual for r in resultados) / len(resultados)
         print(f"Redução percentual média: {media_reducao:.2f}%")
 
-
-def parse_argumentos(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
-    """Configura e interpreta os argumentos de linha de comando."""
-    parser = argparse.ArgumentParser(
-        description=(
-            "PAA 2026.2 (UFC Russas) — Otimização de Rotas Urbanas (PCV) "
-            "comparando Algoritmo Guloso (Vizinho Mais Próximo) e GRASP + 2-opt."
-        )
-    )
-    parser.add_argument(
-        "--tamanhos",
-        type=int,
-        nargs="+",
-        default=[10, 25, 50, 100],
-        help="Tamanhos n das instâncias a executar (padrão: 10 25 50 100).",
-    )
-    parser.add_argument(
-        "--iteracoes",
-        type=int,
-        default=50,
-        help="Número K de iterações da meta-heurística GRASP (padrão: 50).",
-    )
-    parser.add_argument(
-        "--alpha",
-        type=float,
-        default=0.25,
-        help="Parâmetro alpha da RCL no GRASP, entre 0.0 e 1.0 (padrão: 0.25).",
-    )
-    parser.add_argument(
-        "--seed",
-        type=int,
-        default=2026,
-        help="Semente aleatória para reprodutibilidade (padrão: 2026).",
-    )
-    parser.add_argument(
-        "--mostrar-rota",
-        action="store_true",
-        help="Exibe a sequência completa de paradas das rotas para n <= 25.",
-    )
-    parser.add_argument(
-        "--arquivo",
-        type=str,
-        default=None,
-        help="Arquivo CSV externo (colunas: nome,latitude,longitude) para teste.",
-    )
-    return parser.parse_args(argv)
-
-
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    """Ponto de entrada principal do script de experimentos."""
+def main(argv: Optional[Sequence[str]] = None):
     if hasattr(sys.stdout, "reconfigure"):
         try:
             sys.stdout.reconfigure(encoding="utf-8")
         except Exception:
             pass
-
-    args = parse_argumentos(argv)
-    resultados: List[ResultadoExperimento] = []
-
-    for n in args.tamanhos:
-        pontos, matriz = gerar_instancia_russas(n=n, seed=args.seed)
+    resultados = []
+    for n in [10, 25, 50, 100]:
+        pontos, matriz = gerar_instancia_russas(n=n)
         resultados.append(
             executar_experimento_instancia(
                 pontos=pontos,
-                matriz=matriz,
-                num_iteracoes=args.iteracoes,
-                alpha=args.alpha,
-                seed=args.seed,
+                matriz=matriz
             )
         )
 
-    imprimir_relatorio(
-        resultados=resultados,
-        num_iteracoes=args.iteracoes,
-        alpha=args.alpha,
-        seed=args.seed,
-        mostrar_rota=args.mostrar_rota,
-    )
+    imprimir_relatorio(resultados)
     return 0
 
 
