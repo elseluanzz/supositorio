@@ -261,44 +261,6 @@ def gerar_instancia_russas(n: int, seed: int = 2026) -> Tuple[List[PontoUrbano],
     return pontos, matriz
 
 
-def carregar_instancia_csv(caminho_csv: str) -> Tuple[List[PontoUrbano], List[List[float]]]:
-    """
-    Carrega uma instância do TSP a partir de um arquivo CSV externo com cabeçalho
-    (colunas esperadas: nome, latitude, longitude — ou nome, lat, lon).
-
-    Complexidade:
-        - Tempo: O(n^2), onde n é o número de linhas válidas no CSV.
-        - Espaço: O(n^2) para armazenar a matriz de distâncias.
-    """
-    pontos: List[PontoUrbano] = []
-    with open(caminho_csv, mode="r", encoding="utf-8", newline="") as arquivo:
-        leitor = csv.DictReader(arquivo)
-        if leitor.fieldnames is None:
-            raise ValueError("Arquivo CSV vazio ou sem cabeçalho.")
-
-        colunas = {c.strip().lower(): c for c in leitor.fieldnames}
-        col_nome = colunas.get("nome") or colunas.get("ponto")
-        col_lat = colunas.get("latitude") or colunas.get("lat")
-        col_lon = colunas.get("longitude") or colunas.get("lon")
-
-        if not (col_lat and col_lon):
-            raise ValueError(
-                "CSV inválido: informe as colunas 'latitude' (ou 'lat') e "
-                "'longitude' (ou 'lon')."
-            )
-
-        for idx, linha in enumerate(leitor):
-            nome = linha[col_nome].strip() if col_nome and linha.get(col_nome) else f"Ponto {idx}"
-            lat = float(linha[col_lat])
-            lon = float(linha[col_lon])
-            pontos.append(PontoUrbano(indice=idx, nome=nome, latitude=lat, longitude=lon))
-
-    if len(pontos) < 2:
-        raise ValueError("O arquivo CSV deve conter pelo menos 2 pontos.")
-
-    matriz = construir_matriz_distancias(pontos)
-    return pontos, matriz
-
 
 # ==============================================================================
 # FUNÇÕES AUXILIARES DE AVALIAÇÃO E VALIDAÇÃO DE ROTAS
@@ -764,8 +726,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_argumentos(argv)
     resultados: List[ResultadoExperimento] = []
 
-    if args.arquivo:
-        pontos, matriz = carregar_instancia_csv(args.arquivo)
+    for n in args.tamanhos:
+        pontos, matriz = gerar_instancia_russas(n=n, seed=args.seed)
         resultados.append(
             executar_experimento_instancia(
                 pontos=pontos,
@@ -775,18 +737,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 seed=args.seed,
             )
         )
-    else:
-        for n in args.tamanhos:
-            pontos, matriz = gerar_instancia_russas(n=n, seed=args.seed)
-            resultados.append(
-                executar_experimento_instancia(
-                    pontos=pontos,
-                    matriz=matriz,
-                    num_iteracoes=args.iteracoes,
-                    alpha=args.alpha,
-                    seed=args.seed,
-                )
-            )
 
     imprimir_relatorio(
         resultados=resultados,
